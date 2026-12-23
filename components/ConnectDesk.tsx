@@ -14,7 +14,7 @@ export function ConnectDesk() {
       </div>
     );
   }
-  const base = state.lanUrls[0] || "https://taktower.alriyanedigital.com";
+  const base = state.lanUrls[0] || (typeof window !== "undefined" ? window.location.origin : "");
   const rows = [
     ["GET", "/api/v1/health", copy.apiHealth],
     ["GET", "/api/v1/tower", copy.apiTower],

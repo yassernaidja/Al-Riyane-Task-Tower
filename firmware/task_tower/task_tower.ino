@@ -8,6 +8,7 @@
 #include <WiFiClientSecure.h>
 
 static const uint8_t STATUS_LED = 8;
+static const uint8_t BOOT_BUTTON = 9;
 static const uint8_t DEFAULT_PIN = 10;
 static const uint8_t DEFAULT_BUTTON = 4;
 static const uint16_t DEFAULT_LEDS = 16;
@@ -30,6 +31,12 @@ uint8_t ledPin = DEFAULT_PIN;
 uint8_t buttonPin = DEFAULT_BUTTON;
 uint16_t ledCount = DEFAULT_LEDS;
 uint8_t brightness = 48;
+String deskMode = "tower";
+String lightEffect = "solid";
+String lightColor = "593580";
+String lightColor2 = "ea3d60";
+uint8_t lightSpeed = 5;
+String lightPixels[120];
 bool portalMode = false;
 bool buttonDown = false;
 unsigned long lastPoll = 0;
@@ -76,6 +83,81 @@ void pulseIdle() {
   uint8_t level = 8 + (uint8_t)(wave * 28);
   uint32_t color = strip->Color(level / 2, level / 4, level);
   fillColor(color);
+}
+
+uint32_t hexColor(const String &hex) {
+  return parseHex(hex.c_str());
+}
+
+void rgbFromHex(const String &hex, uint8_t &r, uint8_t &g, uint8_t &b) {
+  uint32_t value = strtoul(hex.c_str(), nullptr, 16);
+  r = (value >> 16) & 0xFF;
+  g = (value >> 8) & 0xFF;
+  b = value & 0xFF;
+}
+
+uint32_t mixHex(const String &left, const String &right, float amount) {
+  uint8_t r1, g1, b1, r2, g2, b2;
+  rgbFromHex(left, r1, g1, b1);
+  rgbFromHex(right, r2, g2, b2);
+  return strip->Color(
+    (uint8_t)(r1 + (int)((r2 - r1) * amount)),
+    (uint8_t)(g1 + (int)((g2 - g1) * amount)),
+    (uint8_t)(b1 + (int)((b2 - b1) * amount))
+  );
+}
+
+uint32_t scaleHex(const String &hex, float amount) {
+  uint8_t r, g, b;
+  rgbFromHex(hex, r, g, b);
+  return strip->Color((uint8_t)(r * amount), (uint8_t)(g * amount), (uint8_t)(b * amount));
+}
+
+uint32_t rainbowColor(uint16_t index, unsigned long now) {
+  float turn = fmod((index / (float)max(ledCount, (uint16_t)1)) + now * 0.00008f * lightSpeed, 1.0f);
+  float h = turn * 6.0f;
+  float x = 1.0f - fabs(fmod(h, 2.0f) - 1.0f);
+  float r = 0, g = 0, b = 0;
+  if (h < 1) { r = 1; g = x; }
+  else if (h < 2) { r = x; g = 1; }
+  else if (h < 3) { g = 1; b = x; }
+  else if (h < 4) { g = x; b = 1; }
+  else if (h < 5) { r = x; b = 1; }
+  else { r = 1; b = x; }
+  return strip->Color((uint8_t)(r * 255), (uint8_t)(g * 255), (uint8_t)(b * 255));
+}
+
+void renderLights() {
+  if (!strip) return;
+  unsigned long now = millis();
+  for (uint16_t i = 0; i < ledCount; i++) {
+    uint32_t color = hexColor(lightColor);
+    if (lightEffect == "off") color = 0;
+    else if (lightEffect == "paint") color = hexColor(lightPixels[i].length() ? lightPixels[i] : lightColor);
+    else if (lightEffect == "rainbow") color = rainbowColor(i, now);
+    else if (lightEffect == "breath") {
+      float wave = (sin(now * 0.0016f * lightSpeed) + 1.0f) * 0.5f;
+      color = scaleHex(lightColor, 0.12f + wave * 0.88f);
+    } else if (lightEffect == "chase") {
+      uint16_t head = (uint16_t)(now * 0.004f * lightSpeed) % ledCount;
+      uint16_t dist = (i + ledCount - head) % ledCount;
+      color = dist == 0 ? hexColor(lightColor) : dist == 1 ? scaleHex(lightColor, 0.45f) : dist == 2 ? scaleHex(lightColor, 0.16f) : 0;
+    } else if (lightEffect == "wave") {
+      float wave = (sin(i * 0.55f - now * 0.003f * lightSpeed) + 1.0f) * 0.5f;
+      color = mixHex(lightColor2, lightColor, wave);
+    } else if (lightEffect == "sparkle") {
+      uint8_t flash = random(0, 100);
+      color = flash > 82 ? hexColor(lightColor) : scaleHex(lightColor2, 0.18f + flash / 500.0f);
+    } else if (lightEffect == "gradient") {
+      float amount = ledCount <= 1 ? 0 : i / (float)(ledCount - 1);
+      color = mixHex(lightColor, lightColor2, amount);
+    } else if (lightEffect == "fire") {
+      float flicker = random(35, 100) / 100.0f;
+      color = mixHex("3a0d08", lightColor, flicker);
+    }
+    strip->setPixelColor(i, color);
+  }
+  strip->show();
 }
 
 void loadConfig() {
@@ -129,12 +211,30 @@ String htmlPage() {
   return page;
 }
 
+bool setupHeld() {
+  pinMode(BOOT_BUTTON, INPUT_PULLUP);
+  delay(40);
+  if (digitalRead(BOOT_BUTTON) != LOW) return false;
+  unsigned long start = millis();
+  while (digitalRead(BOOT_BUTTON) == LOW && millis() - start < 1500) delay(20);
+  return millis() - start >= 1400;
+}
+
 void startPortal() {
   portalMode = true;
+  WiFi.mode(WIFI_OFF);
+  delay(120);
   WiFi.mode(WIFI_AP);
-  WiFi.softAP(AP_SSID, AP_PASS);
+  delay(80);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+  bool apOk = WiFi.softAP(AP_SSID, AP_PASS, 1, 0, 4);
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
   delay(150);
   dns.start(DNS_PORT, "*", WiFi.softAPIP());
+  Serial.print("Setup Wi-Fi ");
+  Serial.print(AP_SSID);
+  Serial.print(apOk ? " " : " failed ");
+  Serial.println(WiFi.softAPIP());
   server.on("/", HTTP_GET, []() { server.send(200, "text/html", htmlPage()); });
   server.on("/save", HTTP_POST, []() {
     wifiSsid = server.arg("ssid");
@@ -157,20 +257,46 @@ void startPortal() {
 
 bool connectWifi() {
   if (wifiSsid.isEmpty()) return false;
+  if (WiFi.status() == WL_CONNECTED) return true;
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  WiFi.setTxPower(WIFI_POWER_15dBm);
   WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
   unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < 18000) {
+  while (WiFi.status() != WL_CONNECTED && millis() - start < 25000) {
     statusLed((millis() / 200) % 2);
     delay(50);
   }
-  statusLed(WiFi.status() == WL_CONNECTED);
-  return WiFi.status() == WL_CONNECTED;
+  if (WiFi.status() == WL_CONNECTED) {
+    statusLed(true);
+    Serial.print("Tower IP ");
+    Serial.println(WiFi.localIP());
+    return true;
+  }
+  Serial.println("Wi-Fi retry");
+  statusLed(false);
+  return false;
 }
 
 void applyPayload(JsonDocument &doc) {
   brightness = doc["brightness"] | brightness;
   strip->setBrightness(brightness);
+  deskMode = String((const char *)(doc["mode"] | "tower"));
+  if (deskMode == "lights") {
+    lightEffect = String((const char *)(doc["effect"] | "solid"));
+    lightColor = String((const char *)(doc["color"] | "593580"));
+    lightColor2 = String((const char *)(doc["color2"] | "ea3d60"));
+    lightSpeed = doc["speed"] | lightSpeed;
+    if (lightSpeed < 1) lightSpeed = 1;
+    if (lightSpeed > 10) lightSpeed = 10;
+    JsonArray pixels = doc["pixels"].as<JsonArray>();
+    for (uint16_t i = 0; i < ledCount; i++) {
+      lightPixels[i] = i < pixels.size() ? String((const char *)pixels[i]) : lightColor;
+    }
+    renderLights();
+    return;
+  }
   bool started = doc["started"] | false;
   JsonArray leds = doc["leds"].as<JsonArray>();
   if (!started) {
@@ -185,6 +311,7 @@ void applyPayload(JsonDocument &doc) {
 }
 
 bool beginApi(HTTPClient &http, const String &url) {
+  http.setTimeout(15000);
   if (url.startsWith("https://")) {
     secureClient.setInsecure();
     return http.begin(secureClient, url);
@@ -227,11 +354,10 @@ void readButton() {
   }
 }
 
-void pollTower() {
-  if (WiFi.status() != WL_CONNECTED || apiBase.isEmpty() || apiToken.isEmpty()) return;
+bool pollTower() {
+  if (WiFi.status() != WL_CONNECTED || apiBase.isEmpty() || apiToken.isEmpty()) return false;
   HTTPClient http;
   String url = apiBase + "/api/v1/tower";
-  http.setTimeout(8000);
   beginApi(http, url);
   http.addHeader("Authorization", "Bearer " + apiToken);
   int code = http.GET();
@@ -242,14 +368,18 @@ void pollTower() {
       lastError = "";
       applyPayload(doc);
       statusLed(true);
-    } else {
-      lastError = "Bad JSON";
+      http.end();
+      return true;
     }
+    lastError = "Bad JSON";
   } else {
     lastError = "HTTP " + String(code);
     statusLed((millis() / 120) % 2);
   }
+  Serial.print("Poll ");
+  Serial.println(code);
   http.end();
+  return false;
 }
 
 void setup() {
@@ -259,12 +389,11 @@ void setup() {
   pinMode(buttonPin, INPUT_PULLUP);
   ensureStrip();
   fillColor(strip->Color(20, 10, 32));
-  if (!connectWifi()) {
+  if (setupHeld() || wifiSsid.isEmpty()) {
     startPortal();
     return;
   }
-  Serial.print("Tower IP ");
-  Serial.println(WiFi.localIP());
+  connectWifi();
 }
 
 void loop() {
@@ -279,9 +408,14 @@ void loop() {
   }
   if (WiFi.status() != WL_CONNECTED) {
     connectWifi();
+    return;
   }
   readButton();
-  if (millis() - lastPoll > 1500) {
+  if (deskMode == "lights" && millis() - lastBeat > 28) {
+    lastBeat = millis();
+    renderLights();
+  }
+  if (millis() - lastPoll > 2000) {
     lastPoll = millis();
     pollTower();
   }

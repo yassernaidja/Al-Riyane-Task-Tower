@@ -1,15 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const allowed = new Set([
-  "https://alwedsystem.alriyanedigital.com",
-  "https://alriyanedigital.com",
-  "https://www.alriyanedigital.com",
-  "https://taktower.alriyanedigital.com",
-]);
-
 function cors(response: NextResponse, origin: string) {
-  if (!allowed.has(origin)) return response;
+  if (!origin) return response;
   response.headers.set("Access-Control-Allow-Origin", origin);
   response.headers.set("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
   response.headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");

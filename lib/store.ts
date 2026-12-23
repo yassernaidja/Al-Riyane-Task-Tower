@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from "crypto";
 import { mkdir, open, readFile, rename, unlink, writeFile } from "fs/promises";
 import path from "path";
-import type { DayRecord, Settings, StoreData, Task, TaskStatus, TodayTask } from "./types";
+import { defaultLights, nextEffect, normalizeLights } from "./lights";
+import type { DayRecord, DeskMode, Settings, StoreData, Task, TaskStatus, TodayTask } from "./types";
 
 const dataDir = path.join(process.cwd(), "data");
 const storePath = path.join(dataDir, "store.json");
@@ -36,6 +37,8 @@ const defaultSettings = (): Settings => ({
   },
   autoStart: false,
   autoStartHour: 8,
+  mode: "tower",
+  lights: defaultLights(16),
 });
 
 function todayKey(date = new Date()) {
@@ -64,10 +67,23 @@ function emptyStore(): StoreData {
 function normalize(parsed: StoreData): StoreData {
   parsed.settings = { ...defaultSettings(), ...parsed.settings, colors: { ...defaultSettings().colors, ...parsed.settings?.colors } };
   if (!Number.isFinite(parsed.settings.buttonPin)) parsed.settings.buttonPin = 4;
+  parsed.settings.mode = parsed.settings.mode === "lights" ? "lights" : "tower";
+  parsed.settings.lights = normalizeLights(parsed.settings.lights, parsed.settings.ledCount);
   parsed.tasks ??= [];
   parsed.days ??= {};
   parsed.device ??= { lastSeen: null, lastIp: null };
   return parsed;
+}
+
+export function setDeskMode(store: StoreData, mode: DeskMode) {
+  store.settings.mode = mode === "lights" ? "lights" : "tower";
+}
+
+export function cycleLightEffect(store: StoreData) {
+  store.settings.mode = "lights";
+  store.settings.lights = normalizeLights(store.settings.lights, store.settings.ledCount);
+  store.settings.lights.effect = nextEffect(store.settings.lights.effect);
+  return store.settings.lights.effect;
 }
 
 function sleep(ms: number) {

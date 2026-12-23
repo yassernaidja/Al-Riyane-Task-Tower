@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
-import { cycleDeskTask, getToday, withStore } from "@/lib/store";
+import { cycleDeskTask, cycleLightEffect, getToday, withStore } from "@/lib/store";
 import { deskState } from "@/lib/tower";
 
 export const dynamic = "force-dynamic";
 
 export async function POST() {
-  await withStore((store) => cycleDeskTask(store, getToday()));
+  await withStore((store) => {
+    if (store.settings.mode === "lights") cycleLightEffect(store);
+    else cycleDeskTask(store, getToday());
+  });
   return NextResponse.json(await deskState());
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { LightTube } from "./LightTube";
+import { ModeSwitch } from "./ModeSwitch";
 import { TowerPreview } from "./TowerPreview";
 import { useLang } from "./LangProvider";
 import { useDesk } from "./useDesk";
@@ -36,6 +38,26 @@ export function TodayDesk() {
       <h1 className="mt-2 text-5xl">{copy.today}</h1>
       <p className="mt-3 max-w-2xl text-sm text-muted">{copy.todayLead}</p>
       {error ? <p className="notice">{error}</p> : null}
+      <div className="mt-5">
+        <ModeSwitch
+          mode={state.mode}
+          busy={Boolean(busy)}
+          onChange={(mode) => send("/api/desk/mode", { method: "PATCH", body: JSON.stringify({ mode }) }).catch(() => undefined)}
+        />
+      </div>
+      {state.mode === "lights" ? (
+        <div className="mt-6 grid items-start gap-4 lg:grid-cols-[8rem_minmax(0,1fr)]">
+          <div className="card grid place-items-center p-5">
+            <LightTube settings={state.settings} />
+          </div>
+          <div className="card p-5">
+            <p className="text-sm text-muted">{copy.lights}</p>
+            <h2 className="mt-2 text-4xl">{copy.modeLights}</h2>
+            <p className="mt-2 text-sm text-muted">{copy.lightsHint}</p>
+            <a className="btn btn-fill mt-6" href="/lights">{copy.openLights}</a>
+          </div>
+        </div>
+      ) : (
       <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="card p-5">
           <p className="text-sm text-muted">{copy.deskButton} · GPIO{state.settings.buttonPin}</p>
@@ -55,6 +77,7 @@ export function TodayDesk() {
         </div>
         <TowerPreview state={state} />
       </div>
+      )}
     </section>
   );
 }

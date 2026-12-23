@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { cycleDeskTask, getToday, touchDevice, withStore } from "@/lib/store";
+import { cycleDeskTask, cycleLightEffect, getToday, touchDevice, withStore } from "@/lib/store";
 import { bearerToken, towerView } from "@/lib/tower";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,8 @@ export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "device";
   const payload = await withStore((store) => {
     if (!token || token !== store.settings.token) return null;
-    cycleDeskTask(store, getToday());
+    if (store.settings.mode === "lights") cycleLightEffect(store);
+    else cycleDeskTask(store, getToday());
     touchDevice(store, ip);
     return towerView(store, getToday());
   });

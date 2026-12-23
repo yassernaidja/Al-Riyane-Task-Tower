@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
+import { normalizeLights } from "@/lib/lights";
 import { cleanHex, withStore } from "@/lib/store";
 import { deskState } from "@/lib/tower";
 
@@ -22,6 +23,7 @@ export async function PATCH(request: Request) {
       store.settings.colors.idle = cleanHex(String(body.colors.idle ?? ""), store.settings.colors.idle);
     }
     if (body.rotateToken) store.settings.token = randomBytes(18).toString("hex");
+    store.settings.lights = normalizeLights(store.settings.lights, store.settings.ledCount);
   });
   return NextResponse.json(await deskState());
 }

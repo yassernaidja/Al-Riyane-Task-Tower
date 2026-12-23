@@ -214,6 +214,7 @@ export function FlashDesk() {
             <p className="mt-3 text-sm text-muted">{copy.needChrome}</p>
           ) : null}
           <p className="mt-4 text-sm">{firmware == null ? copy.checkingFirmware : firmware.ok ? copy.firmwareReady : copy.firmwareMissing}</p>
+          <p className="mt-2 text-sm text-muted">{copy.flashSetup}</p>
           <button className="btn btn-fill mt-4" disabled={busy || !canFlash} onClick={flash}>{busy ? copy.flashing : copy.flashBoard}</button>
           <div className="bar mt-4"><span style={{ width: `${progress}%` }} /></div>
         </div>
