@@ -1,0 +1,28 @@
+{
+  "name": "alriyane-task-tower",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Alriyane Task Tower — daily tasks on an ESP32-C3 SuperMini WS2812B tower.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "firmware": "python -m platformio run -d firmware",
+    "firmware:pack": "node scripts/pack-firmware.mjs"
+  },
+  "dependencies": {
+    "esptool-js": "^0.5.4",
+    "next": "^15.5.7",
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.17",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "tailwindcss": "^4.1.17",
+    "typescript": "^5.9.3"
+  }
+}
